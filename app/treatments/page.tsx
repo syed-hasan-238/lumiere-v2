@@ -135,10 +135,9 @@ export default function TreatmentsPage() {
             {
               y: 0, opacity: 1, duration: 0.8, ease: "power3.out",
               scrollTrigger: {
-                trigger: panel,
-                containerAnimation: gsap.getById("hscroll") as gsap.core.Tween,
-                start: "left 80%",
-                toggleActions: "play none none reverse",
+                trigger: pin,
+                start: "top top",
+                toggleActions: "play none none none",
               },
             }
           );

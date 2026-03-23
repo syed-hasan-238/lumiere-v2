@@ -30,14 +30,27 @@ export default function ThreeScene() {
     );
     camera.position.set(0, 1.2, 7);
 
-    // ── ENVIRONMENT (for glass reflections) ──
+    // ── ENVIRONMENT (gradient-based, no subpath imports) ──
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
-    const envTexture = pmrem.fromScene(
-      new THREE.RoomEnvironment(),
-      0.04
-    ).texture;
-    scene.environment = envTexture;
+    // Create a simple gradient environment using DataTexture
+    const envSize = 64;
+    const envData = new Uint8Array(envSize * envSize * 4);
+    for (let i = 0; i < envSize; i++) {
+      for (let j = 0; j < envSize; j++) {
+        const idx = (i * envSize + j) * 4;
+        const t = i / envSize;
+        // Warm off-white to rose gold gradient
+        envData[idx] = Math.floor(245 * (1 - t) + 201 * t);
+        envData[idx + 1] = Math.floor(240 * (1 - t) + 149 * t);
+        envData[idx + 2] = Math.floor(235 * (1 - t) + 108 * t);
+        envData[idx + 3] = 255;
+      }
+    }
+    const envTex = new THREE.DataTexture(envData, envSize, envSize);
+    envTex.needsUpdate = true;
+    const envMap = pmrem.fromEquirectangular(envTex).texture;
+    scene.environment = envMap;
 
     // ── LIGHTING ──
     const ambient = new THREE.AmbientLight(0xf5f0eb, 0.5);
@@ -47,12 +60,10 @@ export default function ThreeScene() {
     dirLight.position.set(3, 8, 5);
     scene.add(dirLight);
 
-    // Rose gold warm light
     const roseLight = new THREE.PointLight(0xc9956c, 4, 10);
     roseLight.position.set(-2, 2, 3);
     scene.add(roseLight);
 
-    // Cool rim light
     const rimLight = new THREE.PointLight(0xf5f0eb, 2, 8);
     rimLight.position.set(3, 1, -2);
     scene.add(rimLight);
@@ -109,13 +120,13 @@ export default function ThreeScene() {
     ringMesh.position.y = 2.61;
     bottleGroup.add(ringMesh);
 
-    // Base detail ring
+    // Base ring
     const baseRingGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.02, 32);
     const baseRing = new THREE.Mesh(baseRingGeo, capMat);
     baseRing.position.y = 0.02;
     bottleGroup.add(baseRing);
 
-    // Subtle label plane
+    // Label plane
     const labelGeo = new THREE.PlaneGeometry(0.42, 0.65);
     const labelMat = new THREE.MeshStandardMaterial({
       color: 0xc9956c,
@@ -127,7 +138,6 @@ export default function ThreeScene() {
     label.position.set(0, 1.25, 0.3);
     bottleGroup.add(label);
 
-    // Position bottle — right side of screen
     bottleGroup.position.set(2.2, -0.8, 0);
     bottleGroup.rotation.y = -0.3;
 
@@ -144,16 +154,14 @@ export default function ThreeScene() {
 
       const x = r * Math.sin(phi) * Math.cos(theta);
       const y = r * Math.sin(phi) * Math.sin(theta) * 1.8 + 1.0;
-      const z = (r * Math.cos(phi)) * 0.6;
+      const z = r * Math.cos(phi) * 0.6;
 
       positions[i * 3] = x;
       positions[i * 3 + 1] = y;
       positions[i * 3 + 2] = z;
-
       initialPositions[i * 3] = x;
       initialPositions[i * 3 + 1] = y;
       initialPositions[i * 3 + 2] = z;
-
       scales[i] = 0.3 + Math.random() * 0.7;
     }
 
@@ -183,7 +191,6 @@ export default function ThreeScene() {
           float d = distance(gl_PointCoord, vec2(0.5));
           if(d > 0.5) discard;
           float alpha = (1.0 - d * 2.0) * vScale * 0.55;
-          // Fade distant particles
           alpha *= smoothstep(6.0, 2.0, vDist);
           gl_FragColor = vec4(0.788, 0.584, 0.424, alpha);
         }
@@ -193,34 +200,30 @@ export default function ThreeScene() {
     const particles = new THREE.Points(particleGeo, particleMat);
     scene.add(particles);
 
-    // ── MOUSE TRACKING ──
+    // ── MOUSE + SCROLL ──
     const mouse = { x: 0, y: 0 };
     const targetRot = { x: 0, y: 0 };
     const currentRot = { x: 0, y: 0 };
+    let scrollProgress = 0;
+    let floatT = 0;
 
     const onMouseMove = (e: MouseEvent) => {
       mouse.x = (e.clientX / window.innerWidth - 0.5) * 2;
       mouse.y = -(e.clientY / window.innerHeight - 0.5) * 2;
     };
-    window.addEventListener("mousemove", onMouseMove);
 
-    // ── SCROLL TRACKING ──
-    let scrollProgress = 0;
     const onScroll = () => {
-      const maxScroll = window.innerHeight * 3;
-      scrollProgress = Math.min(window.scrollY / maxScroll, 1);
+      scrollProgress = Math.min(window.scrollY / (window.innerHeight * 3), 1);
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
 
-    // ── FLOAT ANIMATION ──
-    let floatT = 0;
-
-    // ── RESIZE ──
     const onResize = () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
 
     // ── ANIMATION LOOP ──
@@ -229,7 +232,6 @@ export default function ThreeScene() {
       rafId = requestAnimationFrame(animate);
       floatT += 0.008;
 
-      // Mouse parallax on bottle
       targetRot.y = mouse.x * 0.35;
       targetRot.x = mouse.y * 0.15;
       currentRot.x += (targetRot.x - currentRot.x) * 0.05;
@@ -237,54 +239,37 @@ export default function ThreeScene() {
 
       bottleGroup.rotation.x = currentRot.x;
       bottleGroup.rotation.y = -0.3 + currentRot.y;
-
-      // Float
       bottleGroup.position.y = -0.8 + Math.sin(floatT) * 0.12;
-
-      // Scroll: bottle drifts right and fades
       bottleGroup.position.x = 2.2 + scrollProgress * 2.5;
       const s = 1 - scrollProgress * 0.6;
       bottleGroup.scale.setScalar(s);
 
-      // Particles: convergence on scroll
+      // Particle scroll phases
       const posArr = particleGeo.attributes.position.array as Float32Array;
       const phase1 = Math.min(scrollProgress / 0.33, 1);
-      const phase2 = Math.min((scrollProgress - 0.33) / 0.33, 1);
-      const phase3 = Math.min((scrollProgress - 0.66) / 0.34, 1);
+      const phase3 = Math.min(Math.max((scrollProgress - 0.66) / 0.34, 0), 1);
 
       for (let i = 0; i < count; i++) {
         const ix = i * 3, iy = i * 3 + 1, iz = i * 3 + 2;
         const ox = initialPositions[ix];
         const oy = initialPositions[iy];
         const oz = initialPositions[iz];
-
-        // Phase 1: converge to centre
         const cx = ox + (0 - ox) * phase1 * 0.8;
         const cy = oy + (1.0 - oy) * phase1 * 0.8;
         const cz = oz + (0 - oz) * phase1 * 0.8;
-
-        // Phase 3: scatter outward
-        const sx = cx + (ox * 4) * phase3;
-        const sy = cy + ((oy - 1.0) * 4) * phase3;
-        const sz = cz + (oz * 4) * phase3;
-
-        // Gentle drift
         const drift = Math.sin(floatT * 0.5 + i * 0.1) * 0.02;
-
-        posArr[ix] = sx;
-        posArr[iy] = sy + drift * (1 - phase1);
-        posArr[iz] = sz;
+        posArr[ix] = cx + ox * 4 * phase3;
+        posArr[iy] = cy + drift * (1 - phase1) + (oy - 1.0) * 4 * phase3;
+        posArr[iz] = cz + oz * 4 * phase3;
       }
       particleGeo.attributes.position.needsUpdate = true;
 
-      // Particle collective rotation in phase 2
+      const phase2 = Math.min(Math.max((scrollProgress - 0.33) / 0.33, 0), 1);
       if (phase2 > 0 && phase3 === 0) {
         particles.rotation.y += 0.003 * phase2;
       }
 
-      // Rose gold light flicker (subtle)
       roseLight.intensity = 4 + Math.sin(floatT * 1.5) * 0.3;
-
       renderer.render(scene, camera);
     };
 
@@ -297,14 +282,15 @@ export default function ThreeScene() {
       window.removeEventListener("resize", onResize);
       renderer.dispose();
       pmrem.dispose();
+      envTex.dispose();
+      envMap.dispose();
     };
   }, []);
 
   return (
     <canvas
       ref={mountRef}
-      id="three-canvas"
-      style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}
+      style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none", width: "100%", height: "100%" }}
     />
   );
 }

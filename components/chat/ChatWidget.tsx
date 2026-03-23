@@ -185,7 +185,7 @@ export default function ChatWidget() {
                     <div
                       key={i}
                       className="w-1 h-1 rounded-full bg-rose-gold/50"
-                      style={{ animation: `pulse 1.2s ${i * 0.2}s ease-in-out infinite` }}
+                      style={{ animation: `chat-pulse 1.2s ${i * 0.2}s ease-in-out infinite` }}
                     />
                   ))}
                 </div>
@@ -259,12 +259,6 @@ export default function ChatWidget() {
         </span>
       </button>
 
-      <style jsx>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 0.3; transform: scale(1); }
-          50% { opacity: 1; transform: scale(1.3); }
-        }
-      `}</style>
     </>
   );
 }
